@@ -56,6 +56,7 @@ jobs:
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          wranglerVersion: '4.177.0'
           command: deploy
 
   # GitHub עוצר הרצות מתוזמנות במאגר בלי פעילות 60 יום: פעם בחודש נרשמת פעילות קטנה
