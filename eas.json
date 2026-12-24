@@ -2,8 +2,8 @@
   "cli": { "appVersionSource": "remote" },
   "build": {
     "development": { "developmentClient": true, "distribution": "internal" },
-    "preview": { "distribution": "internal", "env": { "EXPO_PUBLIC_DATA_URL": "" } },
-    "production": { "autoIncrement": true, "env": { "EXPO_PUBLIC_DATA_URL": "" } }
+    "preview": { "distribution": "internal", "env": { "EXPO_PUBLIC_DATA_URL": "https://salsala.salsala.workers.dev" } },
+    "production": { "autoIncrement": true, "env": { "EXPO_PUBLIC_DATA_URL": "https://salsala.salsala.workers.dev" } }
   },
   "submit": { "production": {} }
 }

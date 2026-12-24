@@ -6,7 +6,7 @@
   // קובצי המחירים מוגשים ישירות מהתיקייה public, בחינם ובלי הגבלה. הקוד רץ רק ב-/api/
   "assets": { "directory": "./public", "run_worker_first": ["/api/*"] },
   "d1_databases": [
-    { "binding": "DB", "database_name": "salsala", "database_id": "REPLACE_AFTER_CREATE" }
+    { "binding": "DB", "database_name": "salsala", "database_id": "73287130-158d-4db6-b5d4-8d31ec86010f" }
   ],
   "observability": { "enabled": true }
 }
