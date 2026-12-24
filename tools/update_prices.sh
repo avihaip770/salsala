@@ -14,7 +14,7 @@ ONLY_SOURCES="$SRC" NO_OUTPUT=1 BUDGET_MIN=40 /usr/bin/nice -n 10 /usr/bin/pytho
 # אורזים רק את הרשתות האלה ומעלים ל-GitHub
 cd tools/cache/stores
 FILES=(victory.pkl(N) mahsanei-hashuk.pkl(N) h-cohen.pkl(N) carrefour.pkl(N) hazi-hinam.pkl(N) netiv-hahesed.pkl(N))
-tar -czf ../mac-stores.tar.gz $FILES
+COPYFILE_DISABLE=1 tar -czf ../mac-stores.tar.gz $FILES
 cd ../../..
 /opt/homebrew/bin/gh release upload mac-stores tools/cache/mac-stores.tar.gz --clobber >> "$LOG" 2>&1 && echo "הועלה ל-GitHub" >> "$LOG"
 rm -f tools/.prices.lock

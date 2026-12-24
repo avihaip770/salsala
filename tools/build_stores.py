@@ -153,7 +153,7 @@ def best_deal(ds, price):
 def build_outputs():
     modes, index = {}, {}
     out_root = PUB / 's'
-    for f in sorted(CACHE.glob('*.pkl')):
+    for f in sorted(x for x in CACHE.glob('*.pkl') if not x.name.startswith('._')):
         S = pickle.loads(f.read_bytes())
         # סניף שלא פרסם קובץ כבר 4 ימים (נסגר / הפסיק לפרסם) לא נכנס לחישוב
         cutoff = (datetime.now() - timedelta(days=4)).strftime('%Y%m%d')

@@ -41,8 +41,10 @@ jobs:
         run: |
           mkdir -p tools/cache/stores
           if gh release download mac-stores -p mac-stores.tar.gz -D /tmp --clobber; then
-            tar -xzf /tmp/mac-stores.tar.gz -C tools/cache/stores && ls -la tools/cache/stores | head -40
+            tar -xzf /tmp/mac-stores.tar.gz -C tools/cache/stores
           fi
+          rm -f tools/cache/stores/._*   # קבצי מערכת של macOS, לא מחירים
+          ls -la tools/cache/stores
 
       - name: download stores
         env:
