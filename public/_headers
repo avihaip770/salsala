@@ -1,0 +1,12 @@
+/catalog-version.json
+  Cache-Control: no-cache
+/stores.json
+  Cache-Control: no-cache
+/drops.json
+  Cache-Control: no-cache
+/catalog.json
+  Cache-Control: no-cache
+/s/*
+  Cache-Control: public, max-age=300
+/*
+  Access-Control-Allow-Origin: *

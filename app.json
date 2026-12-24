@@ -1,25 +1,80 @@
 {
   "expo": {
-    "name": "salsala",
+    "name": "סלסלה",
     "slug": "salsala",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "bundleIdentifier": "il.salsala.app",
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false
+      }
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
+        "backgroundColor": "#0f766e",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "package": "il.salsala.app",
+      "permissions": [
+        "ACCESS_COARSE_LOCATION",
+        "ACCESS_FINE_LOCATION",
+        "RECORD_AUDIO",
+        "CAMERA"
+      ],
+      "blockedPermissions": [
+        "android.permission.ACCESS_BACKGROUND_LOCATION",
+        "android.permission.READ_CONTACTS",
+        "android.permission.SYSTEM_ALERT_WINDOW"
+      ]
     },
     "web": {
       "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "expo-font",
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "המיקרופון משמש כדי שתוכלו להגיד מה צריך לקנות, והאפליקציה תוסיף את זה לרשימה.",
+          "speechRecognitionPermission": "זיהוי הדיבור הופך את מה שאמרתם לרשימת מוצרים.",
+          "androidSpeechServicePackages": [
+            "com.google.android.googlequicksearchbox"
+          ]
+        }
+      ],
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 220,
+          "resizeMode": "contain",
+          "backgroundColor": "#0f766e"
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "המיקום משמש רק כדי למצוא את הסניפים הקרובים אליכם ולהשוות בהם מחירים."
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "הגישה לתמונות משמשת רק כשבוחרים תמונה למוצר ברשימה.",
+          "cameraPermission": "המצלמה משמשת רק כשמצלמים מוצר כדי להוסיף אותו לרשימה.",
+          "microphonePermission": false
+        }
+      ]
+    ],
+    "locales": {
+      "he": "./locales/he.json"
     }
   }
 }

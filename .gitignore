@@ -39,3 +39,15 @@ yarn-error.*
 # generated native folders
 /ios
 /android
+
+# סלסלה: נתונים שנבנים מחדש בכל שעה (נשמרים ב-cache של GitHub ומועלים ל-Cloudflare, לא ל-git)
+tools/cache/
+tools/logs/
+tools/.prices.lock
+public/catalog.json
+public/catalog-version.json
+public/stores.json
+public/drops.json
+public/s/
+.wrangler/
+.claude/

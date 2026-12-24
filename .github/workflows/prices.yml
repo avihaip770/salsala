@@ -1,0 +1,76 @@
+# עדכון מחירים כל שעה מקבצי השקיפות של הרשתות, והעלאה ל-Cloudflare.
+# רץ בשרתים של GitHub, בחינם (מאגר ציבורי). המק לא צריך להיות דלוק.
+name: prices
+
+on:
+  schedule:
+    - cron: '5 * * * *'   # כל שעה בדקה 05 (GitHub לפעמים מאחר בכמה דקות)
+  workflow_dispatch:
+    inputs:
+      budget:
+        description: 'דקות להורדה (בהרצה הראשונה: 300)'
+        default: '40'
+
+concurrency:
+  group: prices
+  cancel-in-progress: false
+
+jobs:
+  prices:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      # הזיכרון של כל הסניפים מההרצה הקודמת, כדי להוריד רק מה שהשתנה
+      - name: restore cache
+        uses: actions/cache/restore@v4
+        with:
+          path: tools/cache
+          key: prices-${{ github.run_id }}
+          restore-keys: prices-
+
+      - name: download stores
+        env:
+          BUDGET_MIN: ${{ inputs.budget || '40' }}
+        run: python3 -u tools/build_stores.py
+
+      - name: build catalog
+        env:
+          FROM_STORES: '1'
+        run: python3 -u tools/build_prices.py
+
+      - name: save cache
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: tools/cache
+          key: prices-${{ github.run_id }}
+
+      - name: publish to Cloudflare
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: deploy
+
+  # GitHub עוצר הרצות מתוזמנות במאגר בלי פעילות 60 יום: פעם בחודש נרשמת פעילות קטנה
+  keepalive:
+    if: github.event.schedule == '5 * * * *'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          last=$(git log -1 --format=%ct)
+          if [ $(( $(date +%s) - last )) -gt $(( 45 * 86400 )) ]; then
+            git config user.name "salsala-bot"
+            git config user.email "actions@users.noreply.github.com"
+            git commit --allow-empty -m "keepalive"
+            git push
+          fi
