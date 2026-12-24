@@ -204,10 +204,16 @@ def build_outputs():
 
 def main():
     t0 = time.time()
+    # ONLY_SOURCES / SKIP_SOURCES: רשימת מערכות מופרדת בפסיקים (השמות ב-bp.SOURCES).
+    # רשתות שחוסמות שרתים מחו"ל מורדות במק (ONLY_SOURCES), ו-GitHub מדלג עליהן (SKIP_SOURCES)
+    only = [x for x in os.environ.get('ONLY_SOURCES', '').split(',') if x]
+    skip = [x for x in os.environ.get('SKIP_SOURCES', '').split(',') if x]
+    src = [x for x in bp.SOURCES if (not only or x[0] in only) and x[0] not in skip]
     if not os.environ.get('ONLY_OUTPUT'):
         with ThreadPoolExecutor(6) as ex:
-            list(ex.map(lambda x: update_source(*x), bp.SOURCES))
+            list(ex.map(lambda x: update_source(*x), src))
         log(f'הורדה: {time.time() - t0:.0f} שניות')
+    if os.environ.get('NO_OUTPUT'): return
     build_outputs()
     log(f'סה"כ {time.time() - t0:.0f} שניות')
 

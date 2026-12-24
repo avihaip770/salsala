@@ -34,10 +34,20 @@ jobs:
           key: prices-${{ github.run_id }}
           restore-keys: prices-
 
+      # הרשתות שחוסמות שרתים מחו"ל: המק מוריד אותן כשהוא דלוק ומעלה לכאן (tools/update_prices.sh)
+      - name: stores from the Mac
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p tools/cache/stores
+          if gh release download mac-stores -p mac-stores.tar.gz -D /tmp --clobber; then
+            tar -xzf /tmp/mac-stores.tar.gz -C tools/cache/stores && ls -la tools/cache/stores | head -40
+          fi
+
       - name: download stores
         env:
           BUDGET_MIN: ${{ inputs.budget || '40' }}
-        run: python3 -u tools/build_stores.py
+        run: SKIP_SOURCES="$(cat tools/mac_sources.txt | tr -d '\n')" python3 -u tools/build_stores.py
 
       - name: build catalog
         env:

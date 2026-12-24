@@ -1,18 +1,21 @@
 #!/bin/zsh
-# עדכון מחירים ומבצעים מקבצי השקיפות של הרשתות. רץ כל שעה (בדקה 05).
-# 1. build_stores.py: מוריד מה שחדש בכל הסניפים של כל הרשתות (בדרך כלל דקות; פעם ביום, אחרי הקבצים המלאים של הלילה, יותר)
-# 2. build_prices.py: בונה את הקטלוג, סל הבסיס וירידות המחיר מהמחיר הנפוץ בכל רשת
+# המק משלים את הרשתות שחוסמות את השרתים של GitHub (בחו"ל). רץ כל שעה בדקה 05 כשהמק דלוק,
+# ואם המק ישן או היה כבוי, ההרצה שפוספסה רצה כשהוא מתעורר.
+# כל שאר הרשתות, בניית הקטלוג וההעלאה לשרת נעשים ב-GitHub (.github/workflows/prices.yml).
+# מה שהמק מוריד עולה ל-GitHub כקובץ (release "mac-stores"), וההרצה הבאה שם משתמשת בו.
 cd "/Users/avihaiperez/Claude Code/salsala" || exit 1
 mkdir -p tools/logs
-# לא שתי הרצות במקביל (גם לא בזמן הורדה ראשונה שהופעלה ידנית)
 [ -f tools/.prices.lock ] && kill -0 "$(cat tools/.prices.lock)" 2>/dev/null && exit 0
 pgrep -f "tools/build_stores.py" >/dev/null && exit 0
 echo $$ > tools/.prices.lock
 LOG="tools/logs/prices-$(date +%Y-%m-%d-%H).log"
-BUDGET_MIN=40 /usr/bin/nice -n 10 /usr/bin/python3 -u tools/build_stores.py > "$LOG" 2>&1
-FROM_STORES=1 /usr/bin/nice -n 10 /usr/bin/python3 -u tools/build_prices.py >> "$LOG" 2>&1
-# העלאה לשרת (אם הוגדר): tools/publish.sh
-[ -x tools/publish.sh ] && tools/publish.sh >> "$LOG" 2>&1
+SRC=$(cat tools/mac_sources.txt | tr -d '\n')
+ONLY_SOURCES="$SRC" NO_OUTPUT=1 BUDGET_MIN=40 /usr/bin/nice -n 10 /usr/bin/python3 -u tools/build_stores.py > "$LOG" 2>&1
+# אורזים רק את הרשתות האלה ומעלים ל-GitHub
+cd tools/cache/stores
+FILES=(victory.pkl(N) mahsanei-hashuk.pkl(N) h-cohen.pkl(N) carrefour.pkl(N) hazi-hinam.pkl(N) netiv-hahesed.pkl(N))
+tar -czf ../mac-stores.tar.gz $FILES
+cd ../../..
+/opt/homebrew/bin/gh release upload mac-stores tools/cache/mac-stores.tar.gz --clobber >> "$LOG" 2>&1 && echo "הועלה ל-GitHub" >> "$LOG"
 rm -f tools/.prices.lock
-# יומנים ישנים משבוע שעבר נמחקים
 find tools/logs -name 'prices-*.log' -mtime +7 -delete
