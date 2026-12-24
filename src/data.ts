@@ -44,6 +44,7 @@ export type AppData = {
   loc?: Loc; // מאיפה משווים: המיקום שלי או עיר שנבחרה
   radius?: number; // עד כמה ק"מ מוכנים לנסוע
   myCompare?: string[]; // הרשתות שבחרתי להשוות ביניהן (השוואה שלי)
+  onboarded?: boolean; // עבר את מסך הפתיחה (משתמש חדש: false)
 };
 
 export type ClubCard = { id: string; store: string; number: string };
@@ -278,33 +279,20 @@ export const DELIVERY: Record<string, string> = {
 export const wazeUrl = (q: string) => 'https://waze.com/ul?q=' + encodeURIComponent(q) + '&navigate=yes';
 export const mapsUrl = (q: string) => 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(q);
 
-const now = Date.now();
-const it = (id: string, name: string, qty: number, by: string, done = false): Item => ({ id, name, qty, by, done, addedAt: now });
-
+// התחלה נקייה למשתמש חדש: מסך הפתיחה ממלא את השם ואת שם המשפחה
 export const SEED: AppData = {
-  familyName: 'משפחת כהן',
+  familyName: '',
   me: 'm1',
-  members: [
-    { id: 'm1', name: 'אמא', avatar: 'adventurer:Noa' },
-    { id: 'm2', name: 'אבא', avatar: 'adventurer:Dan' },
-    { id: 'm3', name: 'נועה', avatar: 'adventurer:Shira' },
-    { id: 'm4', name: 'שירה', avatar: 'adventurer:Tamar' },
-  ],
-  items: [
-    it('1', 'חלב 3%', 2, 'm1'), it('2', 'גבינה צהובה', 1, 'm3'), it('3', 'עגבניות', 6, 'm2', true),
-    it('4', 'מלפפונים', 4, 'm1'), it('5', 'חזה עוף', 1, 'm2'), it('6', 'לחם מחיטה מלאה', 1, 'm4'),
-    it('7', 'פסטה', 2, 'm3', true), it('8', 'אורז', 1, 'm1'), it('9', 'אבקת כביסה', 1, 'm2'), it('10', 'מיץ תפוזים', 1, 'm4'),
-  ],
+  members: [{ id: 'm1', name: '', avatar: 'adventurer:Noa' }],
+  items: [],
   reports: [],
   lastDetail: {},
   trips: [],
   usual: {},
   cards: [],
-  points: { m2: 140, m3: 60, m4: 20 }, // נקודות לדוגמה, כדי שתהיה טבלה
-  staples: [
-    { id: 's1', name: 'ביצים', alert: true }, { id: 's2', name: 'בננות' }, { id: 's3', name: 'שמן זית' },
-    { id: 's4', name: 'נייר טואלט', alert: true }, { id: 's5', name: 'קוטג׳' }, { id: 's6', name: 'חלב 3%' },
-  ],
+  points: {},
+  staples: [],
+  onboarded: false,
 };
 
 export const uid = () => Math.random().toString(36).slice(2, 10);
@@ -359,13 +347,3 @@ export function splitList(text: string): string[] {
 // ---- ירידות מחיר בקבועים: רק אמיתיות (מבצע עכשיו או ירידה במחיר הרגיל), בסניפים הקרובים ----
 export { dropFor as priceDrop } from './catalog';
 
-// ---- דיווחים לדוגמה, תמיד "טריים", כדי שיהיה מה לראות לפני שיש משתמשים ----
-export function demoReports(now: number): Report[] {
-  return [
-    { id: 'd1', store: 'רמי לוי', type: 'busy', at: now - 18 * 60000, by: 'demo1' },
-    { id: 'd2', store: 'רמי לוי', type: 'busy', at: now - 34 * 60000, by: 'demo2' },
-    { id: 'd5', store: 'רמי לוי', type: 'busy', at: now - 41 * 60000, by: 'demo3' },
-    { id: 'd3', store: 'אושר עד', type: 'quiet', at: now - 9 * 60000, by: 'demo4' },
-    { id: 'd4', store: 'יוחננוף', type: 'parking', at: now - 52 * 60000, by: 'demo5' },
-  ];
-}

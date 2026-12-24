@@ -174,8 +174,8 @@ export function ListHeader({ store, onFamily, onCompare, topPad }: { store: Stor
     <LinearGradient colors={GRAD} start={{ x: 0.1, y: 0 }} end={{ x: 0.9, y: 1 }} style={{ paddingTop: topPad + 14, paddingHorizontal: 18, paddingBottom: 22, borderBottomLeftRadius: 34, borderBottomRightRadius: 34 }}>
       <View style={{ flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'space-between' }}>
         <View>
-          <T style={{ color: 'rgba(255,255,255,.8)', fontSize: 14 }}>{greeting()}, {meM?.name ?? ''}</T>
-          <T w="x" style={{ color: '#fff', fontSize: 30, letterSpacing: -0.5 }}>{familyName}</T>
+          <T style={{ color: 'rgba(255,255,255,.8)', fontSize: 14 }}>{greeting()}{meM?.name ? `, ${meM.name}` : ''}</T>
+          <T w="x" style={{ color: '#fff', fontSize: 30, letterSpacing: -0.5 }}>{familyName || 'הרשימה שלנו'}</T>
         </View>
         <Press onPress={onFamily} label="המשפחה" style={{ flexDirection: 'row' }}>
           {members.slice(0, 4).map((m, i) => (
@@ -359,7 +359,7 @@ export function ListBody({ store }: { store: Store }) {
     <View style={{ paddingHorizontal: 14, paddingTop: 20 }}>
       <View style={{ flexDirection: 'row-reverse', alignItems: 'baseline', justifyContent: 'space-between', marginHorizontal: 4, marginBottom: 12 }}>
         <T w="x" style={{ fontSize: 20 }}>הרשימה שלנו</T>
-        <T style={{ color: C.sub, fontSize: 13 }}>{store.data.items.filter((x) => !x.done).length} מוצרים לקנות</T>
+        <T style={{ color: C.sub, fontSize: 13 }}>{((n) => (n === 1 ? 'מוצר אחד לקנות' : n ? `${n} מוצרים לקנות` : 'הרשימה ריקה'))(store.data.items.filter((x) => !x.done).length)}</T>
       </View>
       <View style={{ flexDirection: 'row-reverse', flexWrap: 'wrap', gap: 12 }}>
         {full.map((k, i) => {

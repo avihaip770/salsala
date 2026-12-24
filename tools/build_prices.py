@@ -157,10 +157,18 @@ def files_bina(sub, chain):
         return out
     return run
 
+def _retry(fn, tries=4, wait=20):
+    """אתרים איטיים לפעמים (laibcatalog): מנסים שוב כמה פעמים לפני שמוותרים"""
+    for i in range(tries):
+        try: return fn()
+        except Exception:
+            if i == tries - 1: raise
+            time.sleep(wait * (i + 1))
+
 def files_laib(cid, chain):
     def run():
-        fl = json.loads(get(f'https://laibcatalog.co.il/webapi/api/getfiles?edi={cid}', timeout=90))
-        return [(chain, None, f['fileName'], (lambda f=f: get(f"https://laibcatalog.co.il/webapi/{cid}/{f['fileName']}", timeout=120))) for f in fl if f.get('fileType') in ('pricefull', 'promofull', 'price')]
+        fl = json.loads(_retry(lambda: get(f'https://laibcatalog.co.il/webapi/api/getfiles?edi={cid}', timeout=240)))
+        return [(chain, None, f['fileName'], (lambda f=f: _retry(lambda: get(f"https://laibcatalog.co.il/webapi/{cid}/{f['fileName']}", timeout=180), tries=3, wait=10))) for f in fl if f.get('fileType') in ('pricefull', 'promofull', 'price')]
     return run
 
 def files_carrefour():

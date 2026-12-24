@@ -27,7 +27,9 @@ export function useAppData() {
       .then((raw) => {
         if (raw) {
           try {
-            const d: AppData = { ...SEED, ...JSON.parse(raw) };
+            const saved = JSON.parse(raw);
+            // משתמש שהיה לפני מסך הפתיחה: לא מראים לו אותו
+            const d: AppData = { ...SEED, ...saved, onboarded: saved.onboarded ?? true };
             // מעבר ל-15 המחלקות: מוצר שנשמר במחלקה ישנה ושייך עכשיו למחלקה חדשה (למשל "במבה" מיבשים לחטיפים) עובר אליה
             const items = d.taxo === 2 ? d.items : d.items.map((x) => {
               const auto = categorize(x.name);
@@ -143,6 +145,16 @@ export function useAppData() {
         return { ...d, myCompare: cur.includes(name) ? cur.filter((x) => x !== name) : [...cur, name] };
       }),
     reset: () => setData(SEED),
+    // מסך הפתיחה: רשימה חדשה
+    startFresh: (name: string, avatar: string, familyName: string) =>
+      setData((d) => ({ ...d, members: [{ id: d.me, name: name.trim(), avatar }], familyName: familyName.trim(), onboarded: true })),
+    // מסך הפתיחה אחרי הצטרפות: אני אחד מבני המשפחה שכבר ברשימה, או חדש/ה
+    claimMe: (id: string | null, name: string, avatar: string) =>
+      setData((d) => {
+        if (id) return { ...d, me: id, onboarded: true };
+        const nid = uid();
+        return { ...d, me: nid, members: [...d.members, { id: nid, name: name.trim(), avatar }], onboarded: true };
+      }),
   };
 
   return { data, ready, sync, allReports, ...actions };

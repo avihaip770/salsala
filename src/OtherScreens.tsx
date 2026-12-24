@@ -884,6 +884,19 @@ function ShareSection({ store }: { store: Store }) {
   );
 }
 
+// מחיקת כל מה שבטלפון והתחלה מחדש: לחיצה ראשונה רק שואלת
+function ResetButton({ store }: { store: Store }) {
+  const [ask, setAsk] = useState(false);
+  useEffect(() => { if (!ask) return; const t = setTimeout(() => setAsk(false), 5000); return () => clearTimeout(t); }, [ask]);
+  return (
+    <Press onPress={() => { if (!ask) return setAsk(true); store.sync.leaveFamily(); store.reset(); }} style={{ alignSelf: 'center', padding: 12 }}>
+      <T style={{ fontSize: 13, color: ask ? '#b45309' : '#9bb3b0', textDecorationLine: 'underline' }}>
+        {ask ? 'בטוחים? לחיצה נוספת תמחק את הרשימה מהטלפון הזה' : 'למחוק הכול ולהתחיל מחדש'}
+      </T>
+    </Press>
+  );
+}
+
 export function FamilyScreen({ store, topPad }: { store: Store; topPad: number }) {
   const [sel, setSel] = useState<Member | null>(null);
   const [nm, setNm] = useState('');
@@ -926,9 +939,7 @@ export function FamilyScreen({ store, topPad }: { store: Store; topPad: number }
         </View>
         <CardsSection store={store} />
         <T style={{ fontSize: 11, color: '#9bb3b0', textAlign: 'center' }}>{AVATAR_CREDIT}</T>
-        <Press onPress={store.reset} style={{ alignSelf: 'center', padding: 12 }}>
-          <T style={{ fontSize: 13, color: '#9bb3b0', textDecorationLine: 'underline' }}>איפוס לנתוני הדוגמה</T>
-        </Press>
+        <ResetButton store={store} />
       </View>
       <MemberSheet m={sel} store={store} onClose={() => setSel(null)} />
     </View>

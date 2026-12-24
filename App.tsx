@@ -8,6 +8,7 @@ import { useAppData } from './src/store';
 import { ListBody, ListHeader } from './src/ListScreen';
 import { CompareScreen, FamilyScreen, UpdatesScreen } from './src/OtherScreens';
 import { AddSheet } from './src/AddSheet';
+import { Welcome } from './src/Welcome';
 import { C, Icon, P, Press, T } from './src/ui';
 
 type Tab = 'list' | 'compare' | 'updates' | 'family';
@@ -26,6 +27,8 @@ function Main() {
         <ActivityIndicator color={C.teal} />
       </View>
     );
+
+  if (!store.data.onboarded) return <Welcome store={store} />;
 
   const top = Math.max(insets.top, Platform.OS === 'web' ? 12 : 0);
   const listPage = (
