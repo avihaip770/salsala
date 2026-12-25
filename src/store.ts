@@ -68,16 +68,25 @@ export function useAppData() {
     setData((d) => ({ ...d, items: d.items.map((x) => (x.id === id ? { ...x, ...f(x) } : x)) }));
 
   const actions = {
-    addItem: (name: string, photo?: string, cat?: CatKey, detail?: string, qty = 1) => {
+    // code: מוצר מסוים (ברקוד) שנבחר. undefined = לא נשאלו; ריק = לא משנה לי
+    addItem: (name: string, photo?: string, cat?: CatKey, detail?: string, qty = 1, code?: string) => {
       const n = name.trim();
       if (!n) return;
       setData((d) => {
         const usual = detail ? { ...d.usual, [n]: detail } : d.usual; // זוכרים מה קונים בדרך כלל
-        const same = d.items.find((x) => !x.done && x.name === n && (x.detail ?? '') === (detail ?? ''));
-        if (same) return { ...d, usual, items: d.items.map((x) => (x === same ? { ...x, qty: x.qty + qty, photo: photo || x.photo } : x)) };
-        return { ...d, usual, items: [{ id: uid(), name: n, qty, by: d.me, done: false, photo, cat, detail, addedAt: Date.now() }, ...d.items] };
+        const usualPick = code !== undefined ? { ...(d.usualPick ?? {}), [n]: code || '*' } : d.usualPick;
+        const c = code || undefined;
+        const same = d.items.find((x) => !x.done && x.name === n && (x.detail ?? '') === (detail ?? '') && (x.code ?? '') === (c ?? ''));
+        if (same) return { ...d, usual, usualPick, items: d.items.map((x) => (x === same ? { ...x, qty: x.qty + qty, photo: photo || x.photo } : x)) };
+        return { ...d, usual, usualPick, items: [{ id: uid(), name: n, qty, by: d.me, done: false, photo, cat, detail, code: c, addedAt: Date.now() }, ...d.items] };
       });
     },
+    // החלפת החברה / המוצר של פריט שכבר ברשימה
+    setCode: (id: string, code: string) =>
+      setData((d) => {
+        const it = d.items.find((x) => x.id === id);
+        return { ...d, usualPick: it ? { ...(d.usualPick ?? {}), [it.name]: code || '*' } : d.usualPick, items: d.items.map((x) => (x.id === id ? { ...x, code: code || undefined } : x)) };
+      }),
     toggle: (id: string) => patchItem(id, (x) => ({ done: !x.done })),
     inc: (id: string) => patchItem(id, (x) => ({ qty: x.qty + 1 })),
     dec: (id: string) => patchItem(id, (x) => ({ qty: Math.max(1, x.qty - 1) })),

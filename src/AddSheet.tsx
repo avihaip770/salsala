@@ -9,6 +9,7 @@ import { C, F, GRAD, Icon, P, PopIn, Press, T, Sheet, rtl } from './ui';
 import { Store } from './store';
 import { RECIPES, Recipe } from './recipes';
 import { useListen } from './listen';
+import { Prod, productByKey, productOptions } from './catalog';
 
 export async function pickPhoto(from: 'camera' | 'library'): Promise<string | undefined> {
   const opts: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], allowsEditing: true, aspect: [1, 1], quality: 0.6 };
@@ -85,20 +86,83 @@ function DetailPicker({ name, groups, initial, onDone, onSkip }: { name: string;
   );
 }
 
-type Pending = { name: string; photo?: string; cat?: CatKey; qty?: number };
+// בחירת חברה / מוצר מסוים: כפתורי חברות למעלה, והמוצרים שלהן עם המחיר הזול ביותר באזור
+export function ProductPicker({ name, options, current, onPick, onSkip }: { name: string; options: Prod[]; current?: string; onPick: (code: string) => void; onSkip?: () => void }) {
+  const makers = [...new Set(options.map((p) => p.maker!))];
+  const cur = current ? options.find((p) => p.key === current) : undefined;
+  const [mk, setMk] = useState<string | null>(cur?.maker ?? null);
+  const shown = mk ? options.filter((p) => p.maker === mk) : options;
+  const minPrice = (p: Prod) => Math.min(...[...p.by.values()].map((v) => v.price));
+  const chip = (label: string, on: boolean, onPress: () => void) => (
+    <Press key={label} label={label} onPress={onPress} style={{ height: 40, paddingHorizontal: 14, borderRadius: 13, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? C.teal : C.bg, borderWidth: 1.5, borderColor: on ? C.teal : '#d5e7e4' }}>
+      <T w="b" style={{ fontSize: 14, color: on ? '#fff' : C.ink }}>{label}</T>
+    </Press>
+  );
+  return (
+    <View style={{ gap: 14 }}>
+      <View style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 12 }}>
+        <View style={{ width: 56, height: 56, borderRadius: 18, backgroundColor: CATS[categorize(name)].bg, alignItems: 'center', justifyContent: 'center' }}>
+          <T style={{ fontSize: 30, lineHeight: 38 }}>{emojiFor({ name })}</T>
+        </View>
+        <View style={{ flex: 1 }}>
+          <T w="x" style={{ fontSize: 22 }}>{name}</T>
+          <T style={{ color: C.sub, fontSize: 14 }}>איזו חברה?</T>
+        </View>
+      </View>
+      <Press onPress={() => onPick('')} style={{ minHeight: 54, borderRadius: 18, backgroundColor: current === '' ? C.teal : '#e6f6f3', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 14 }}>
+        <T w="b" style={{ color: current === '' ? '#fff' : C.teal, fontSize: 16 }}>לא משנה לי, הכי זול</T>
+        <T style={{ color: current === '' ? '#fff' : C.sub, fontSize: 12 }}>בכל רשת נחשב המוצר הזול מאותו סוג ובגודל דומה</T>
+      </Press>
+      <View style={{ flexDirection: 'row-reverse', flexWrap: 'wrap', gap: 8 }}>
+        {chip('כל החברות', mk === null, () => setMk(null))}
+        {makers.map((m) => chip(m, mk === m, () => setMk(m)))}
+      </View>
+      <View style={{ gap: 8 }}>
+        {shown.map((p) => {
+          const on = p.key === current;
+          return (
+            <Press key={p.key} label={p.name} onPress={() => onPick(p.key)} style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 10, padding: 12, borderRadius: 16, backgroundColor: on ? '#d1fae5' : C.bg, borderWidth: 1.5, borderColor: on ? C.teal : 'transparent' }}>
+              <View style={{ flex: 1 }}>
+                <T w="b" style={{ fontSize: 15 }} numberOfLines={2}>{p.name}</T>
+                <T style={{ fontSize: 12, color: C.sub }}>{p.maker} · נמכר ב-{p.chains} רשתות</T>
+              </View>
+              <T w="b" style={{ fontSize: 15, color: C.teal }}>מ-₪{minPrice(p).toFixed(2)}</T>
+            </Press>
+          );
+        })}
+      </View>
+      {onSkip ? (
+        <Press onPress={onSkip} style={{ alignSelf: 'center', padding: 8 }}>
+          <T style={{ color: C.sub, fontSize: 14 }}>דילוג</T>
+        </Press>
+      ) : null}
+    </View>
+  );
+}
+
+type Pending = { name: string; photo?: string; cat?: CatKey; qty?: number; detail?: string };
 
 // הוספת מוצרים: מוצר עם גרסאות עובר קודם דרך בחירת הפרטים
 export function useAdder(store: Store, onAdded?: (names: string[]) => void) {
-  const [queue, setQueue] = useState<Pending[]>([]);
+  const [queue, setQueue] = useState<Pending[]>([]); // מחכים לבחירת פרטים (גודל, אחוז...)
+  const [pickQ, setPickQ] = useState<Pending[]>([]); // מחכים לבחירת חברה
+  const optionsFor = (x: Pending) => productOptions(x.name, x.detail ?? '', (x.cat ?? categorize(x.name)) === 'produce');
+  // שלב אחרון: אם יש כמה חברות, שואלים (או משתמשים במה שבחרו בפעם הקודמת)
+  const place = (x: Pending): boolean => {
+    const opts = optionsFor(x);
+    if (!opts.length) { store.addItem(x.name, x.photo, x.cat, x.detail, x.qty); return true; }
+    const last = store.data.usualPick?.[x.name];
+    if (last === '*') { store.addItem(x.name, x.photo, x.cat, x.detail, x.qty, ''); return true; }
+    if (last && productByKey(last)) { store.addItem(x.name, x.photo, x.cat, x.detail, x.qty, last); return true; }
+    setPickQ((q) => [...q, x]);
+    return false;
+  };
   const add = (names: string[], photo?: string, cat?: CatKey) => {
     const direct: string[] = [];
     const ask: Pending[] = [];
     for (const n of names) {
       if (variantsFor(n)) ask.push({ name: n, photo, cat });
-      else {
-        store.addItem(n, photo, cat);
-        direct.push(n);
-      }
+      else if (place({ name: n, photo, cat })) direct.push(n);
     }
     if (direct.length) onAdded?.(direct);
     if (ask.length) setQueue((q) => [...q, ...ask]);
@@ -109,10 +173,7 @@ export function useAdder(store: Store, onAdded?: (names: string[]) => void) {
     const ask: Pending[] = [];
     for (const x of list) {
       if (!x.detail && variantsFor(x.name)) ask.push({ name: x.name, qty: x.qty });
-      else {
-        store.addItem(x.name, undefined, undefined, x.detail, x.qty);
-        direct.push(x.name);
-      }
+      else if (place({ name: x.name, detail: x.detail, qty: x.qty })) direct.push(x.name);
     }
     if (direct.length) onAdded?.(direct);
     if (ask.length) setQueue((q) => [...q, ...ask]);
@@ -121,9 +182,15 @@ export function useAdder(store: Store, onAdded?: (names: string[]) => void) {
   const v = cur ? variantsFor(cur.name) : null;
   const finish = (detail?: string) => {
     if (!cur) return;
-    store.addItem(cur.name, cur.photo, cur.cat, detail, cur.qty);
-    onAdded?.([cur.name + (detail ? ' ' + detail : '')]);
+    if (place({ ...cur, detail })) onAdded?.([cur.name + (detail ? ' ' + detail : '')]);
     setQueue((q) => q.slice(1));
+  };
+  const pk = !cur ? pickQ[0] : undefined;
+  const pickDone = (code?: string) => {
+    if (!pk) return;
+    store.addItem(pk.name, pk.photo, pk.cat, pk.detail, pk.qty, code);
+    onAdded?.([pk.name + (pk.detail ? ' ' + pk.detail : '')]);
+    setPickQ((q) => q.slice(1));
   };
   const picker =
     cur && v ? (
@@ -142,6 +209,8 @@ export function useAdder(store: Store, onAdded?: (names: string[]) => void) {
         }}
         onSkip={() => finish()}
       />
+    ) : pk ? (
+      <ProductPicker key={pk.name + pickQ.length} name={pk.name} options={optionsFor(pk)} onPick={(c) => pickDone(c)} onSkip={() => pickDone(undefined)} />
     ) : null;
   return { add, addParsed, picker };
 }

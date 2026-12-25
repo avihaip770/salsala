@@ -7,10 +7,11 @@ import { dataUrl } from './config';
 import { Platform } from 'react-native';
 import { File, Paths } from 'expo-file-system';
 
-type Raw = { updated: string; chains: string[]; deals: [string, number, number, boolean][]; items: [string, string, (0 | 1)?, string?][] };
-type Prod = { name: string; norm: string; readonly by: Map<string, { price: number; deal?: Deal }>; weighted: boolean; key: string; chains: number };
+type Raw = { updated: string; chains: string[]; deals: [string, number, number, boolean][]; items: [string, string, (0 | 1)?, string?, number?][]; makers?: string[] };
+export type Prod = { name: string; norm: string; readonly by: Map<string, { price: number; deal?: Deal }>; weighted: boolean; key: string; chains: number; maker?: string };
 
 let products: Prod[] = [];
+let byKey = new Map<string, Prod>();
 let chainSet = new Set<string>();
 // רשת שאין לנו ממנה אף מחיר (לא מפרסמת שקיפות) לא מוצגת בהשוואה. עד שהקטלוג נטען, לא מסננים.
 export const hasPrices = (chain: string) => !products.length || chainSet.has(chain);
@@ -28,10 +29,11 @@ function load(raw: Raw) {
   const deals = raw.deals.map((d) => [d[0], d[1], d[2], d[3], ''] as Deal);
   const chains = raw.chains;
   // המחירים של כל מוצר מפוענחים רק בפעם הראשונה שצריך אותם (בחיפוש עוברים רק על השמות), כדי שהטעינה בטלפון תהיה מהירה
-  products = raw.items.map(([name, enc, w, code]) => {
+  const makers = raw.makers ?? [];
+  products = raw.items.map(([name, enc, w, code, mk]) => {
     let by: Map<string, { price: number; deal?: Deal }> | undefined;
     return {
-      name, norm: norm(name), weighted: !!w, key: code ?? 'N:' + name, chains: enc.split('|').length,
+      name, norm: norm(name), weighted: !!w, key: code ?? 'N:' + name, chains: enc.split('|').length, maker: mk != null ? makers[mk] : undefined,
       get by() {
         if (!by) {
           by = new Map();
@@ -44,6 +46,7 @@ function load(raw: Raw) {
       },
     };
   });
+  byKey = new Map(products.map((p) => [p.key, p]));
   chainSet = new Set(raw.chains);
   updated = raw.updated;
   cache.clear();
@@ -114,6 +117,7 @@ const SPECIAL = /נטול|עזים|כבשים|לקטוז|סויה|שקדים|ש�
 
 // כל המוצרים שמתאימים לשם שהמשתמש כתב, מהמתאים ביותר: כל המילים מופיעות בשם (בתחילת מילה),
 // עדיפות למוצר שנמכר בהרבה רשתות, לשם קצר וכללי, ולפרטים שהמשתמש ציין (גודל, אחוז, כמות)
+const scores = new Map<Prod[], number[]>();
 export function findProducts(name: string, detail = '', produce = false): Prod[] {
   const key = name + '|' + detail + '|' + produce;
   const hit = cache.get(key);
@@ -152,22 +156,97 @@ export function findProducts(name: string, detail = '', produce = false): Prod[]
   scored.sort((a, b) => b[0] - a[0]);
   const res = scored.slice(0, 60).map((x) => x[1]);
   cache.set(key, res);
+  scores.set(res, scored.slice(0, 60).map((x) => x[0]));
   return res;
 }
 
+export const productByKey = (key: string) => byKey.get(key);
+export const makerOf = (key?: string) => (key ? byKey.get(key)?.maker : undefined);
+
+// גודל האריזה מתוך השם, ביחידה אחידה (גרם או מ"ל): "קטשופ 750 גרם" = 750, "שישיית מים 6*1.5 ליטר" = 9000
+export function sizeOf(name: string): { q: number; u: 'g' | 'ml' } | undefined {
+  const t = name.replace(/[\u200e\u200f]/g, '');
+  const m = t.match(/(?:(\d+)\s*[*xX×]\s*)?(\d+(?:\.\d+)?)\s*(ק[״"']?ג|קג|קילו|גרם|גר[׳']?|ג[׳']?|מ[״"']?ל|מל|ליטר|ל[׳']?)(?![א-ת])/);
+  if (!m) return undefined;
+  const n = (m[1] ? +m[1] : 1) * +m[2];
+  const u = m[3];
+  if (/^ק/.test(u)) return { q: n * 1000, u: 'g' };
+  if (/^ג/.test(u)) return { q: n, u: 'g' };
+  if (/^מ/.test(u)) return { q: n, u: 'ml' };
+  return { q: n * 1000, u: 'ml' }; // ליטר
+}
+
+// האפשרויות לבחירה כשמוסיפים מוצר: מוצרים שונים (חברות וגדלים) שמתאימים לשם, מהנפוץ
+const optCache = new Map<string, Prod[]>();
+export function productOptions(name: string, detail = '', produce = false, max = 12): Prod[] {
+  if (produce) return [];
+  const ck = name + '|' + detail + '|' + max + '|' + version;
+  const hit = optCache.get(ck);
+  if (hit) return hit;
+  const r = productOptions0(name, detail, max);
+  if (optCache.size > 500) optCache.clear();
+  optCache.set(ck, r);
+  return r;
+}
+function productOptions0(name: string, detail: string, max: number): Prod[] {
+  const produce = false;
+  const list = findProducts(name, detail, produce);
+  const sc = scores.get(list) ?? [];
+  if (!list.length) return [];
+  const out: Prod[] = [];
+  const seen = new Set<string>();
+  for (let i = 0; i < list.length && out.length < max; i++) {
+    const p = list[i];
+    if (p.weighted || !p.maker || (sc[i] ?? 0) < (sc[0] ?? 0) - 60) continue;
+    const k = p.norm;
+    if (seen.has(k)) continue;
+    seen.add(k);
+    out.push(p);
+  }
+  // שווה לשאול רק אם יש לפחות שתי חברות שונות
+  return new Set(out.map((p) => p.maker)).size >= 2 ? out : [];
+}
+
 // מחיר המוצר ברשת: המוצר המתאים ביותר שהרשת מוכרת. מחיר רחוק מאוד ממה שיש בשאר הרשתות כנראה שייך למוצר אחר, ולכן לא נכנס
-export function catalogPrice(name: string, detail: string, chain: string, produce = false): { price: number; deal?: Deal; product: string; same: boolean; weighted: boolean } | undefined {
+// code: מוצר מסוים שהמשפחה בחרה (ברקוד), ואז המחיר הוא רק של המוצר הזה בדיוק.
+// בלי code ("לא משנה לי"): בכל רשת המוצר הזול ביותר מאותו סוג ובגודל דומה, לפי מחיר ל-100 גרם או מ"ל
+export function catalogPrice(name: string, detail: string, chain: string, produce = false, code?: string): { price: number; deal?: Deal; product: string; same: boolean; weighted: boolean } | undefined {
+  const label = (p: Prod) => p.name + (p.weighted ? ' (לק"ג)' : '') + (p.maker ? ' · ' + p.maker : '');
+  if (code) {
+    const p = byKey.get(code);
+    const v0 = p?.by.get(chain);
+    if (!p || !v0) return undefined;
+    const v = storeAdjust(chain, p.key, v0.price, v0.deal);
+    return { price: v.price, deal: v.deal, product: label(p), same: true, weighted: p.weighted };
+  }
   const list = findProducts(name, detail, produce);
   if (!list.length) return undefined;
   const top = list[0];
-  const p = list.find((x) => x.by.has(chain));
+  let p = list.find((x) => x.by.has(chain));
   if (!p) return undefined;
+  const ts = !produce && !top.weighted ? sizeOf(top.name) : undefined;
+  if (ts) {
+    const sc = scores.get(list) ?? [];
+    const pct = top.norm.match(/\d+(\.\d+)?%/)?.[0];
+    let best: { p: Prod; per: number } | undefined;
+    for (let i = 0; i < Math.min(list.length, 20); i++) {
+      const c = list[i];
+      if (c.weighted || (sc[i] ?? 0) < (sc[0] ?? 0) - 45) continue;
+      const v = c.by.get(chain);
+      const s = sizeOf(c.name);
+      if (!v || !s || s.u !== ts.u || s.q < ts.q * 0.6 || s.q > ts.q * 1.67) continue;
+      if (pct && !c.norm.includes(pct)) continue;
+      const per = storeAdjust(chain, c.key, v.price, v.deal).price / s.q;
+      if (!best || per < best.per) best = { p: c, per };
+    }
+    if (best) p = best.p;
+  }
   const v0 = p.by.get(chain)!;
   const v = storeAdjust(chain, p.key, v0.price, v0.deal); // המחיר בסניף הקרוב, אם הוא שונה מהמחיר הנפוץ ברשת
   const ref = [...top.by.values()].map((x) => x.price).sort((a, b) => a - b);
   const med = ref[Math.floor(ref.length / 2)];
   if (p !== top && (v.price > med * 2 || v.price < med * 0.5)) return undefined;
-  return { price: v.price, deal: v.deal, product: p.name + (p.weighted ? ' (לק"ג)' : ''), same: p === top, weighted: p.weighted };
+  return { price: v.price, deal: v.deal, product: label(p), same: p === top, weighted: p.weighted };
 }
 
 // ---- ירידות מחיר אמיתיות ומבצעים, למוצרים הקבועים של המשפחה ----

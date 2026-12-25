@@ -1,7 +1,7 @@
 import { Loc, Near, chainByName, fmtKm } from './geo';
 import { Deal, PRICES_UPDATED, REAL_KEYS, REAL_PRICES, REAL_WEIGHTED } from './prices';
 import { BASKET_NOT, BASKET_WORDS } from './basket';
-import { catalogPrice, catalogUpdated, findProducts } from './catalog';
+import { catalogPrice, catalogUpdated, findProducts, productByKey, productOptions } from './catalog';
 import { setNear, storeAdjust, storeExact } from './storePrices';
 // נתוני האפליקציה: קטגוריות, אווטרים, מחירים לדוגמה ומצב התחלתי.
 
@@ -19,6 +19,7 @@ export type Item = {
   photo?: string;
   cat?: CatKey; // קטגוריה שנבחרה ידנית (מתוך התיקייה)
   detail?: string; // גרסה: למשל "L · 12"
+  code?: string; // מוצר מסוים שנבחר (ברקוד): חברה וגודל. בלי: "לא משנה לי", הזול מאותו סוג בכל רשת
   addedAt: number;
 };
 
@@ -45,6 +46,7 @@ export type AppData = {
   radius?: number; // עד כמה ק"מ מוכנים לנסוע
   myCompare?: string[]; // הרשתות שבחרתי להשוות ביניהן (השוואה שלי)
   onboarded?: boolean; // עבר את מסך הפתיחה (משתמש חדש: false)
+  usualPick?: Record<string, string>; // לכל מוצר: הברקוד שבחרו בפעם האחרונה, או כוכבית ללא משנה לי
 };
 
 export type ClubCard = { id: string; store: string; number: string };
@@ -155,8 +157,10 @@ const fmtKg = (k: number) => (k < 1 ? `כ-${Math.round(k * 1000 / 50) * 50} גר
 const avgReal = (b: string) => { const v = Object.values(REAL_PRICES[b] ?? {}).map((x) => x[0]); return v.length ? v.reduce((a, c) => a + c, 0) / v.length : 0; };
 
 // מחיר ליחידה ברשת: מחיר אמיתי (כולל מבצע פתוח לכולם, אם קונים מספיק יחידות), אחרת הערכה
-export function priceAt(x: { name: string; qty: number; cat?: CatKey; detail?: string }, chain: string): { unit: number; real: boolean; deal?: Deal; product?: string } {
-  const b = basketOf(x.name, x.detail);
+export function priceAt(x: { name: string; qty: number; cat?: CatKey; detail?: string; code?: string }, chain: string): { unit: number; real: boolean; deal?: Deal; product?: string } {
+  // מוצר שיש לו כמה חברות: תמיד לפי הקטלוג המלא (המוצר שנבחר, או הזול מאותו סוג ובגודל דומה בכל רשת)
+  const multi = !x.code && catOf(x) !== 'produce' && productOptions(x.name, x.detail ?? '').length > 0;
+  const b = x.code || multi ? undefined : basketOf(x.name, x.detail);
   const r = b ? REAL_PRICES[b]?.[chain] : undefined;
   if (r) {
     const s = storeAdjust(chain, REAL_KEYS[b!]?.[chain], r[0], r[2]); // המחיר בסניף הקרוב
@@ -170,7 +174,7 @@ export function priceAt(x: { name: string; qty: number; cat?: CatKey; detail?: s
   }
   // לא בסל הבסיס: מחפשים בקטלוג המלא (כל המוצרים מכל הרשתות)
   if (!b) {
-    const c = catalogPrice(x.name, x.detail ?? '', chain, catOf(x) === 'produce');
+    const c = catalogPrice(x.name, x.detail ?? '', chain, catOf(x) === 'produce', x.code);
     if (c) {
       const d = c.deal;
       const useDeal = d && !d[3] && x.qty >= d[2];
@@ -187,8 +191,8 @@ export function priceAt(x: { name: string; qty: number; cat?: CatKey; detail?: s
 }
 
 // מחיר ייחוס של מוצר מהקטלוג (חציון בין הרשתות), לשימוש ניטרלי ברשת שאין לה אותו
-function refPrice(x: { name: string; detail?: string }, produce: boolean): number {
-  const top = findProducts(x.name, x.detail ?? '', produce)[0];
+function refPrice(x: { name: string; detail?: string; code?: string }, produce: boolean): number {
+  const top = (x.code && productByKey(x.code)) || findProducts(x.name, x.detail ?? '', produce)[0];
   if (!top) return 0;
   const v = [...top.by.values()].map((y) => y.price).sort((a, b) => a - b);
   return v[Math.floor(v.length / 2)] * (top.weighted ? kgOf(x) : 1);

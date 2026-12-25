@@ -3,9 +3,9 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Image, Linking, Platform, ScrollView, TextInput, View, useWindowDimensions } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { CAT_EMOJI, fullOrder, CATS, CatKey, Item, Trip, catOf, compare, emojiFor, mapsUrl, splitList, wazeUrl, monthSaved, heroSaving, pricesAge } from './data';
-import { useCatalog } from './catalog';
+import { makerOf, productOptions, useCatalog } from './catalog';
 import { useStorePrices } from './storePrices';
-import { useAdder } from './AddSheet';
+import { ProductPicker, useAdder } from './AddSheet';
 import { Avatar, C, F, GRAD, Icon, P, PopIn, Press, Sheet, T, card, rtl } from './ui';
 import { Store, near } from './store';
 import { LocChip } from './LocationSheet';
@@ -136,19 +136,34 @@ function Check({ done, color, onPress, label }: { done: boolean; color: string; 
 function Row({ x, first, store, color, bg }: { x: Item; first: boolean; store: Store; color: string; bg: string }) {
   const by = store.data.members.find((m) => m.id === x.by);
   const weighed = catOf(x) === 'produce';
+  const [pickOpen, setPickOpen] = useState(false);
+  // החברה שנבחרה, או "הכי זול" כשלא משנה (רק למוצרים שיש להם כמה חברות)
+  const opts = !weighed && !x.done ? productOptions(x.name, x.detail ?? '') : [];
+  const maker = x.code ? makerOf(x.code) : undefined;
+  const brandLabel = maker ?? (x.code ? 'מוצר מסוים' : opts.length ? 'הכי זול' : '');
   return (
     <PopIn>
+      {opts.length || x.code ? (
+        <Sheet open={pickOpen} onClose={() => setPickOpen(false)} title="איזו חברה?">
+          <ProductPicker name={x.name} options={opts} current={x.code ?? ''} onPick={(c) => { store.setCode(x.id, c); setPickOpen(false); }} />
+        </Sheet>
+      ) : null}
       <View style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 8, paddingHorizontal: 8, paddingVertical: 8, borderTopWidth: first ? 0 : 1, borderColor: C.line }}>
         <Check done={x.done} color={color} onPress={() => store.toggle(x.id)} label={x.done ? 'סימון כלא נקנה' : 'סימון כנקנה'} />
         <View style={{ width: 44, height: 44, borderRadius: 14, backgroundColor: bg, alignItems: 'center', justifyContent: 'center', overflow: 'hidden', opacity: x.done ? 0.5 : 1 }}>
           {x.photo ? <Image source={{ uri: x.photo }} style={{ width: 44, height: 44 }} /> : <T style={{ fontSize: 24, lineHeight: 30 }}>{emojiFor(x)}</T>}
         </View>
-        <View style={{ flex: 1 }}>
+        <View style={{ flex: 1, minWidth: 0 }}>
           <T w="m" style={{ fontSize: 16, color: x.done ? '#8aa3a0' : C.ink, textDecorationLine: x.done ? 'line-through' : 'none' }}>{x.name}</T>
           <View style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 5, marginTop: 2 }}>
             <Avatar m={by} size={18} ring="transparent" />
             <T style={{ fontSize: 12, color: C.sub, flexShrink: 1 }} numberOfLines={1}>{x.detail ? x.detail + ' · ' : ''}{by?.name ?? ''}{weighed ? ' · לפי משקל' : ''}</T>
           </View>
+          {brandLabel ? (
+            <Press label={'החברה: ' + brandLabel + '. לשינוי'} onPress={() => setPickOpen(true)} style={{ alignSelf: 'flex-end', marginTop: 4, paddingHorizontal: 9, paddingVertical: 3, borderRadius: 999, backgroundColor: maker ? '#ede9fe' : '#e6f6f3', maxWidth: '100%' }}>
+              <T w="m" style={{ fontSize: 12, color: maker ? '#5b21b6' : C.teal }} numberOfLines={1}>{brandLabel} ▾</T>
+            </Press>
+          ) : null}
         </View>
         {x.done ? (
           <Press onPress={() => store.remove(x.id)} label="מחיקה" style={{ width: 40, height: 40, alignItems: 'center', justifyContent: 'center' }}>
