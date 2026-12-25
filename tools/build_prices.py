@@ -235,6 +235,10 @@ import threading
 MAKERS, _mk_lock = {}, threading.Lock()
 _MK_JUNK = re.compile(r'^(לא ידוע|לא ידועה|כללי|כללית|ללא|אין|unknown|none|null|n/?a|general|-+|\.+|0+|\d+|יצרן|ספק|שונות|שונים|כל היצרנים|יבוא|יבואן|מקומי)$', re.I)
 
+ALIASES = [(r'היינץ|heinz', 'היינץ'), (r'coca|קוקה', 'קוקה קולה'), (r'nestl|נסטלה', 'נסטלה'), (r'unilever|יוניליוור|יונילבר', 'יוניליוור'),
+           (r'procter|פרוקטר|p ?& ?g', 'פרוקטר אנד גמבל'), (r'colgate|קולגייט', 'קולגייט'), (r'danone|דנונה', 'דנונה'), (r'pepsi|פפסי', 'פפסיקו'),
+           (r'^ferrero|^פררו', 'פררו'), (r'^mondelez|^מונדלז', 'מונדלז'), (r'^kellogg|^קלוגס', 'קלוגס'), (r'^barilla|^ברילה', 'ברילה')]
+
 def clean_maker(m):
     m = re.sub(r'[\u200e\u200f\u202a-\u202e]', '', m or '').replace('\n', ' ')
     m = re.sub(r'\s+', ' ', m).strip(' "\'.,-*')
@@ -247,6 +251,9 @@ def clean_maker(m):
         m = m2
     m = re.sub(r'\s+', ' ', m).strip()
     if m.startswith('יפאורה'): m = 'יפאורה תבורי'
+    # אותה חברה בעברית ובאנגלית
+    for pat, canon in ALIASES:
+        if re.search(pat, m, re.I): m = canon; break
     if len(m) < 2 or len(m) > 40 or _MK_JUNK.match(m) or m in ('משתנה', 'שונה', 'כל', 'פירות וירקות', 'ירקות', 'פירות'): return ''
     return m
 
