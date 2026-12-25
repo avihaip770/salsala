@@ -161,6 +161,66 @@ export function findProducts(name: string, detail = '', produce = false): Prod[]
 }
 
 export const productByKey = (key: string) => byKey.get(key);
+
+// ---- בדיקת שם: האם יש מוצר כזה, ואם לא, מה דומה לו ----
+// מילון של כל המילים בשמות המוצרים (נבנה בפעם הראשונה שצריך אותו)
+let words: Map<string, number> | null = null;
+let wordsVer = -1;
+function wordIndex() {
+  if (words && wordsVer === version) return words;
+  words = new Map();
+  for (const p of products) for (const w of p.norm.trim().split(' ')) if (w.length > 1 && !/\d/.test(w)) words.set(w, (words.get(w) ?? 0) + 1);
+  wordsVer = version;
+  return words;
+}
+// מרחק עריכה (כמה אותיות צריך לשנות), עם עצירה מוקדמת
+function dist(a: string, b: string, max: number): number {
+  if (Math.abs(a.length - b.length) > max) return max + 1;
+  let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i];
+    let best = i;
+    for (let j = 1; j <= b.length; j++) {
+      cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      best = Math.min(best, cur[j]);
+    }
+    if (best > max) return max + 1;
+    prev = cur;
+  }
+  return prev[b.length];
+}
+const PREFIX = /^[הו]/;
+// known: יש מוצר כזה (או שהקטלוג עוד לא נטען, ואז לא בודקים). suggestions: שמות דומים שיש להם מוצרים
+export function checkName(name: string): { known: boolean; suggestions: string[] } {
+  if (!products.length) return { known: true, suggestions: [] };
+  if (findProducts(name).length) return { known: true, suggestions: [] };
+  const W = wordIndex();
+  const toks = norm(name).trim().split(' ').filter(Boolean);
+  const out: [number, string][] = [];
+  toks.forEach((t, i) => {
+    if (t.length < 2 || /\d/.test(t) || W.has(t) || (PREFIX.test(t) && W.has(t.slice(1)))) return;
+    const max = t.length >= 6 ? 2 : 1;
+    for (const [w, n] of W) {
+      if (n < 3) continue;
+      if (/^[בוהלמש]/.test(w) && (W.get(w.slice(1)) ?? 0) > n) continue; // "בשוקולד" כשיש "שוקולד" נפוץ יותר
+      if (t.startsWith(w) && w.length < t.length - 1) continue; // "שוקול" הוא רק חלק ממה שכתבו
+      const d = dist(t, w, max);
+      if (d > max) continue;
+      const cand = toks.map((x, k) => (k === i ? w : x)).join(' ');
+      out.push([d * 1000 - Math.log(n) * 50, cand]);
+    }
+  });
+  out.sort((a, b) => a[0] - b[0]);
+  const seen = new Set<string>();
+  const suggestions: string[] = [];
+  for (const [, c] of out) {
+    if (seen.has(c)) continue;
+    seen.add(c);
+    if (findProducts(c).length) suggestions.push(c);
+    if (suggestions.length >= 4) break;
+  }
+  return { known: false, suggestions };
+}
 export const makerOf = (key?: string) => (key ? byKey.get(key)?.maker : undefined);
 
 // גודל האריזה מתוך השם, ביחידה אחידה (גרם או מ"ל): "קטשופ 750 גרם" = 750, "שישיית מים 6*1.5 ליטר" = 9000

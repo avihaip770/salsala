@@ -9,7 +9,8 @@ import { C, F, GRAD, Icon, P, PopIn, Press, T, Sheet, rtl } from './ui';
 import { Store } from './store';
 import { RECIPES, Recipe } from './recipes';
 import { useListen } from './listen';
-import { Prod, productByKey, productOptions } from './catalog';
+import { Prod, checkName, productByKey, productOptions } from './catalog';
+import { knownWord } from './taxonomy';
 
 export async function pickPhoto(from: 'camera' | 'library'): Promise<string | undefined> {
   const opts: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], allowsEditing: true, aspect: [1, 1], quality: 0.6 };
@@ -140,12 +141,49 @@ export function ProductPicker({ name, options, current, onPick, onSkip }: { name
   );
 }
 
+// שם שלא מצאנו בשום רשת: הודעה באדום, הצעות לשמות דומים, או להוסיף בכל זאת (למשל משהו שלא נמכר בסופר)
+function UnknownPicker({ name, suggestions, onPick, onKeep, onCancel }: { name: string; suggestions: string[]; onPick: (n: string) => void; onKeep: () => void; onCancel: () => void }) {
+  return (
+    <View style={{ gap: 14 }}>
+      <View style={{ backgroundColor: '#fee2e2', borderRadius: 18, padding: 14, gap: 4 }}>
+        <T w="x" style={{ fontSize: 18, color: '#b91c1c' }}>לא מצאנו "{name}"</T>
+        <T style={{ fontSize: 14, color: '#7f1d1d' }}>אין מוצר כזה באף רשת. אולי יש טעות בכתיבה?</T>
+      </View>
+      {suggestions.length ? (
+        <View style={{ gap: 8 }}>
+          <T w="b" style={{ fontSize: 15 }}>אולי התכוונת ל:</T>
+          <View style={{ flexDirection: 'row-reverse', flexWrap: 'wrap', gap: 8 }}>
+            {suggestions.map((x) => (
+              <Press key={x} label={x} onPress={() => onPick(x)} style={{ minHeight: 46, paddingHorizontal: 16, borderRadius: 15, alignItems: 'center', justifyContent: 'center', backgroundColor: C.teal }}>
+                <T w="b" style={{ fontSize: 16, color: '#fff' }}>{x}</T>
+              </Press>
+            ))}
+          </View>
+        </View>
+      ) : null}
+      <Press onPress={onKeep} style={{ height: 50, borderRadius: 16, backgroundColor: C.bg, alignItems: 'center', justifyContent: 'center' }}>
+        <T w="b" style={{ fontSize: 15, color: C.ink }}>להוסיף "{name}" בכל זאת</T>
+      </Press>
+      <Press onPress={onCancel} style={{ alignSelf: 'center', padding: 8 }}>
+        <T style={{ color: C.sub, fontSize: 14 }}>ביטול</T>
+      </Press>
+    </View>
+  );
+}
+
 type Pending = { name: string; photo?: string; cat?: CatKey; qty?: number; detail?: string };
 
 // הוספת מוצרים: מוצר עם גרסאות עובר קודם דרך בחירת הפרטים
 export function useAdder(store: Store, onAdded?: (names: string[]) => void) {
   const [queue, setQueue] = useState<Pending[]>([]); // מחכים לבחירת פרטים (גודל, אחוז...)
   const [pickQ, setPickQ] = useState<Pending[]>([]); // מחכים לבחירת חברה
+  const [unknownQ, setUnknownQ] = useState<(Pending & { sug: string[] })[]>([]); // שמות שלא מצאנו
+  // שם מוכר: יש לו מוצר בקטלוג, הוא מילה מוכרת (ירקות, פירות...), או שהמשפחה כבר קנתה אותו
+  const check = (x: Pending): string[] | null => {
+    if (x.photo || knownWord(x.name) || store.data.staples.some((s) => s.name === x.name) || store.data.usual[x.name] || store.data.usualPick?.[x.name]) return null;
+    const r = checkName(x.name);
+    return r.known ? null : r.suggestions;
+  };
   const optionsFor = (x: Pending) => productOptions(x.name, x.detail ?? '', (x.cat ?? categorize(x.name)) === 'produce');
   // שלב אחרון: אם יש כמה חברות, שואלים (או משתמשים במה שבחרו בפעם הקודמת)
   const place = (x: Pending): boolean => {
@@ -161,7 +199,9 @@ export function useAdder(store: Store, onAdded?: (names: string[]) => void) {
     const direct: string[] = [];
     const ask: Pending[] = [];
     for (const n of names) {
-      if (variantsFor(n)) ask.push({ name: n, photo, cat });
+      const sug = check({ name: n, photo });
+      if (sug) setUnknownQ((q) => [...q, { name: n, photo, cat, sug }]);
+      else if (variantsFor(n)) ask.push({ name: n, photo, cat });
       else if (place({ name: n, photo, cat })) direct.push(n);
     }
     if (direct.length) onAdded?.(direct);
@@ -172,7 +212,9 @@ export function useAdder(store: Store, onAdded?: (names: string[]) => void) {
     const direct: string[] = [];
     const ask: Pending[] = [];
     for (const x of list) {
-      if (!x.detail && variantsFor(x.name)) ask.push({ name: x.name, qty: x.qty });
+      const sug = check({ name: x.name });
+      if (sug) setUnknownQ((q) => [...q, { name: x.name, detail: x.detail, qty: x.qty, sug }]);
+      else if (!x.detail && variantsFor(x.name)) ask.push({ name: x.name, qty: x.qty });
       else if (place({ name: x.name, detail: x.detail, qty: x.qty })) direct.push(x.name);
     }
     if (direct.length) onAdded?.(direct);
@@ -185,6 +227,21 @@ export function useAdder(store: Store, onAdded?: (names: string[]) => void) {
     if (place({ ...cur, detail })) onAdded?.([cur.name + (detail ? ' ' + detail : '')]);
     setQueue((q) => q.slice(1));
   };
+  const un = unknownQ[0];
+  // בחרו הצעה: ממשיכים איתה כרגיל (פרטים, חברה). "בכל זאת": נכנס כמו שנכתב
+  const unPick = (n?: string) => {
+    if (!un) return;
+    setUnknownQ((q) => q.slice(1));
+    if (n === undefined) return;
+    const x = { ...un, name: n };
+    if (n !== un.name) {
+      if (variantsFor(n)) { setQueue((q) => [...q, x]); return; }
+      if (place(x)) onAdded?.([n]);
+    } else {
+      store.addItem(n, un.photo, un.cat, un.detail, un.qty);
+      onAdded?.([n]);
+    }
+  };
   const pk = !cur ? pickQ[0] : undefined;
   const pickDone = (code?: string) => {
     if (!pk) return;
@@ -192,7 +249,9 @@ export function useAdder(store: Store, onAdded?: (names: string[]) => void) {
     onAdded?.([pk.name + (pk.detail ? ' ' + pk.detail : '')]);
     setPickQ((q) => q.slice(1));
   };
-  const picker =
+  const picker = un ? (
+    <UnknownPicker key={un.name + unknownQ.length} name={un.name} suggestions={un.sug} onPick={(n) => unPick(n)} onKeep={() => unPick(un.name)} onCancel={() => unPick(undefined)} />
+  ) :
     cur && v ? (
       <DetailPicker
         key={cur.name + queue.length}

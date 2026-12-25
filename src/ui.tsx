@@ -1,7 +1,7 @@
 // רכיבי עיצוב משותפים: צבעים, אייקונים, אווטר, כפתור קפיצי, גיליון תחתון
 import React, { useState, useEffect, useRef } from 'react';
 import {
-  Animated, Image, Modal, Platform, Pressable, StyleProp, StyleSheet, Text, TextStyle, View, ViewStyle,
+  Animated, Image, KeyboardAvoidingView, Modal, Platform, Pressable, StyleProp, StyleSheet, Text, TextStyle, View, ViewStyle,
 } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -139,7 +139,8 @@ export function AvatarPreset({ id, size = 56, colors }: { id: string; size?: num
 export function Sheet({ open, onClose, title, children }: { open: boolean; onClose: () => void; title: string; children: React.ReactNode }) {
   return (
     <Modal visible={open} transparent animationType="slide" onRequestClose={onClose}>
-      <View style={{ flex: 1, justifyContent: 'flex-end' }}>
+      {/* כשהמקלדת נפתחת, הגיליון עולה מעליה, כדי שהשדה שכותבים בו יישאר גלוי */}
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1, justifyContent: 'flex-end' }}>
         <Pressable accessibilityLabel="סגירה" onPress={onClose} style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(2,28,26,.45)' }]} />
         <View style={st.sheet}>
           <View style={st.grab} />
@@ -151,7 +152,7 @@ export function Sheet({ open, onClose, title, children }: { open: boolean; onClo
           </View>
           {children}
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }
