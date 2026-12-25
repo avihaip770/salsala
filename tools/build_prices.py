@@ -229,6 +229,58 @@ def num(s):
     try: return float((s or '').replace(',', ''))
     except ValueError: return None
 
+# ---------- יצרן (חברה) לכל ברקוד ----------
+# הקבצים של הרשתות כוללים ManufacturerName. אוספים אותו מכל קובץ שמפוענח: {ברקוד: {שם יצרן: כמה פעמים}}
+import threading
+MAKERS, _mk_lock = {}, threading.Lock()
+_MK_JUNK = re.compile(r'^(לא ידוע|לא ידועה|כללי|כללית|ללא|אין|unknown|none|null|n/?a|general|-+|\.+|0+|\d+|יצרן|ספק|שונות|שונים|כל היצרנים|יבוא|יבואן|מקומי)$', re.I)
+
+def clean_maker(m):
+    m = re.sub(r'[\u200e\u200f\u202a-\u202e]', '', m or '').replace('\n', ' ')
+    m = re.sub(r'\s+', ' ', m).strip(' "\'.,-*')
+    m = re.sub(r'\s*(בע"?מ|בע״מ|בעמ|ltd\.?|limited|inc\.?|ש\.?ת\.?פ|\(\d+\)|שותפות מוגבלת|אגש"ח)\s*$', '', m, flags=re.I).strip(' "\'.,-')
+    m = m.replace('&', ' אנד ').replace('  ', ' ')
+    # "אסם תעשיות מזון", "שטראוס גרופ", "יפאורה תבורי": אותה חברה. מורידים סיומות כלליות
+    for _ in range(3):
+        m2 = re.sub(r'\s+(תעשיות מזון|תעשיות|תעשייה|גרופ|group|ישראל|israel|שיווק|ושיווק|והפצה|הפצה|יבוא|מזון|בריאות|תוצרת חקלאית|בע)$', '', m.strip(), flags=re.I).strip(' "\'.,-')
+        if m2 == m or len(m2) < 2: break
+        m = m2
+    m = re.sub(r'\s+', ' ', m).strip()
+    if m.startswith('יפאורה'): m = 'יפאורה תבורי'
+    if len(m) < 2 or len(m) > 40 or _MK_JUNK.match(m) or m in ('משתנה', 'שונה', 'כל', 'פירות וירקות', 'ירקות', 'פירות'): return ''
+    return m
+
+def maker_files():
+    return list((ROOT / 'tools/cache/stores').glob('makers-*.mk'))
+
+def save_makers(name):
+    """שומר את היצרנים שנאספו בהרצה הזאת (ממזג עם מה שנשמר קודם) ל-tools/cache/stores/makers-<name>.mk"""
+    import pickle
+    f = ROOT / 'tools/cache/stores' / f'makers-{name}.mk'
+    old = {}
+    if f.exists():
+        try: old = pickle.loads(f.read_bytes())
+        except Exception: old = {}
+    with _mk_lock:
+        for c, cnt in MAKERS.items():
+            o = old.setdefault(c, {})
+            for m, n in cnt.items(): o[m] = min(o.get(m, 0) + n, 50)
+    f.parent.mkdir(parents=True, exist_ok=True)
+    tmp = f.with_suffix('.tmp'); tmp.write_bytes(pickle.dumps(old, protocol=pickle.HIGHEST_PROTOCOL)); tmp.replace(f)
+    return len(old)
+
+def load_makers():
+    """{ברקוד: שם החברה הנפוץ ביותר} מכל הקבצים (GitHub + המק)"""
+    import pickle
+    allm = {}
+    for f in maker_files():
+        try: d = pickle.loads(f.read_bytes())
+        except Exception: continue
+        for c, cnt in d.items():
+            a = allm.setdefault(c, {})
+            for m, n in cnt.items(): a[m] = a.get(m, 0) + n
+    return {c: max(cnt, key=lambda m: (cnt[m], -len(m))) for c, cnt in allm.items() if cnt}
+
 def parse_prices(raw):
     """{ברקוד: (שם, מחיר, במשקל, פריט בסל לפי השם או None)} של כל המוצרים בסניף.
     שומרים הכול, כי רשת אחת כותבת "קוקה-קולה" ורשת אחרת "קוקה קולה 1.5 ליטר": את המוצר מזהים לפי הברקוד."""
@@ -239,6 +291,10 @@ def parse_prices(raw):
         nm = (k.get('itemname') or k.get('itemnm') or k.get('manufactureritemdescription') or '').replace('\n', ' ').strip()
         p = num(k['itemprice'])
         if p and 0.3 < p < 1000: out[k['itemcode']] = (nm, p, k.get('bisweighted') in ('1', 'true'), basket_of(nm))
+        mk = clean_maker(k.get('manufacturername') or k.get('manufacturename') or k.get('manufacturer') or '')
+        if mk and len(k['itemcode']) >= 8:
+            with _mk_lock:
+                d = MAKERS.setdefault(k['itemcode'], {}); d[mk] = d.get(mk, 0) + 1
     return out
 
 def parse_promos(raw, codes):
@@ -383,6 +439,8 @@ def export_catalog(chains):
                 e['n'][nn] = e['n'].get(nn, 0) + 1
                 e['p'].setdefault(ch, []).append(pr)
                 for d in s_['promo'].get(c, []): e['d'].setdefault(ch, []).append(d)
+    MK = load_makers()
+    makers, mk_i = [], {}
     items = []
     for key, e in prod.items():
         name = max(e['n'], key=lambda n: (e['n'][n], -len(n)))
@@ -393,9 +451,15 @@ def export_catalog(chains):
             if ds: parts.append(f"{ci[ch]}:{price:g}:{deal_idx(min(ds, key=lambda d: (d[3], d[1])))}")
             else: parts.append(f"{ci[ch]}:{price:g}")
         # [שם, מחירים, במשקל, ברקוד]: הברקוד (או "N:" + השם) מחבר את המוצר לקובצי ההבדלים של כל סניף (public/s/...)
-        items.append([name, '|'.join(parts), 1 if e['w'] else 0] + ([key] if not key.startswith('N:') else []))
+        # [שם, מחירים, במשקל, ברקוד, מספר החברה ברשימת makers]
+        row = [name, '|'.join(parts), 1 if e['w'] else 0] + ([key] if not key.startswith('N:') else [])
+        m = MK.get(key) if len(row) > 3 else None
+        if m:
+            if m not in mk_i: mk_i[m] = len(makers); makers.append(m)
+            row.append(mk_i[m])
+        items.append(row)
     items.sort(key=lambda x: -x[1].count('|'))  # הנפוצים קודם
-    out = {'updated': datetime.now().strftime('%Y-%m-%dT%H:%M'), 'chains': CH, 'deals': deals, 'items': items}
+    out = {'updated': datetime.now().strftime('%Y-%m-%dT%H:%M'), 'chains': CH, 'deals': deals, 'makers': makers, 'items': items}
     pub = ROOT / 'public'; pub.mkdir(exist_ok=True)
     tmp = pub / 'catalog.json.tmp'
     tmp.write_text(json.dumps(out, ensure_ascii=False, separators=(',', ':')))
@@ -403,6 +467,7 @@ def export_catalog(chains):
     # קובץ זעיר עם זמן העדכון: האפליקציה בודקת אותו, ומורידה את הקטלוג המלא רק כשיש חדש
     (pub / 'catalog-version.json').write_text(json.dumps({'updated': out['updated']}))
     history_and_drops(out)
+    log(f'יצרנים: {len(makers)} חברות, {sum(1 for x in items if len(x) > 4)} מוצרים עם שם חברה')
     log(f'קטלוג: {len(items)} מוצרים, {sum(x[1].count("|") + 1 for x in items)} מחירים, {len(deals)} מבצעים, {(pub / "catalog.json").stat().st_size // 1024} KB')
 
 def main():

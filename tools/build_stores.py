@@ -213,6 +213,8 @@ def main():
         with ThreadPoolExecutor(6) as ex:
             list(ex.map(lambda x: update_source(*x), src))
         log(f'הורדה: {time.time() - t0:.0f} שניות')
+        # שמות החברות שנאספו (במק: makers-mac.mk, שעולה ל-GitHub יחד עם הרשתות)
+        log(f'יצרנים בזיכרון: {bp.save_makers("mac" if only else "gh")} ברקודים')
     if os.environ.get('NO_OUTPUT'): return
     build_outputs()
     log(f'סה"כ {time.time() - t0:.0f} שניות')

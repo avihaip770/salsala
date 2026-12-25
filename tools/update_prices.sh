@@ -13,7 +13,7 @@ SRC=$(cat tools/mac_sources.txt | tr -d '\n')
 ONLY_SOURCES="$SRC" NO_OUTPUT=1 BUDGET_MIN=40 /usr/bin/nice -n 10 /usr/bin/python3 -u tools/build_stores.py > "$LOG" 2>&1
 # אורזים רק את הרשתות האלה ומעלים ל-GitHub
 cd tools/cache/stores
-FILES=(victory.pkl(N) mahsanei-hashuk.pkl(N) h-cohen.pkl(N) carrefour.pkl(N) hazi-hinam.pkl(N) netiv-hahesed.pkl(N))
+FILES=(victory.pkl(N) mahsanei-hashuk.pkl(N) h-cohen.pkl(N) carrefour.pkl(N) hazi-hinam.pkl(N) netiv-hahesed.pkl(N) makers-mac.mk(N))
 COPYFILE_DISABLE=1 tar -czf ../mac-stores.tar.gz $FILES
 cd ../../..
 for i in 1 2 3 4; do
