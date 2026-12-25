@@ -1,7 +1,7 @@
 // רכיבי עיצוב משותפים: צבעים, אייקונים, אווטר, כפתור קפיצי, גיליון תחתון
 import React, { useState, useEffect, useRef } from 'react';
 import {
-  Animated, Image, KeyboardAvoidingView, Modal, Platform, Pressable, StyleProp, StyleSheet, Text, TextStyle, View, ViewStyle,
+  Animated, Dimensions, Easing, Image, Keyboard, Modal, Platform, Pressable, StyleProp, StyleSheet, Text, TextStyle, View, ViewStyle,
 } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -135,14 +135,31 @@ export function AvatarPreset({ id, size = 56, colors }: { id: string; size?: num
   );
 }
 
+// גובה המקלדת, מונפש באותה מהירות ובאותה עקומה של המקלדת עצמה (באייפון), כדי שהגיליון יעלה איתה כיחידה אחת
+function useKeyboardLift() {
+  const lift = useRef(new Animated.Value(0)).current;
+  const [up, setUp] = useState(false);
+  useEffect(() => {
+    if (Platform.OS === 'web') return;
+    const ios = Platform.OS === 'ios';
+    const move = (h: number, duration?: number) =>
+      Animated.timing(lift, { toValue: h, duration: duration || 250, easing: Easing.bezier(0.17, 0.59, 0.4, 0.77), useNativeDriver: false }).start();
+    const a = Keyboard.addListener(ios ? 'keyboardWillShow' : 'keyboardDidShow', (e) => { setUp(true); move(ios ? e.endCoordinates.height : 0, e.duration); });
+    const b = Keyboard.addListener(ios ? 'keyboardWillHide' : 'keyboardDidHide', (e) => { setUp(false); move(0, e.duration); });
+    return () => { a.remove(); b.remove(); };
+  }, []);
+  return { lift, up };
+}
+
 // גיליון שעולה מלמטה
 export function Sheet({ open, onClose, title, children }: { open: boolean; onClose: () => void; title: string; children: React.ReactNode }) {
+  const { lift, up } = useKeyboardLift();
   return (
     <Modal visible={open} transparent animationType="slide" onRequestClose={onClose}>
-      {/* כשהמקלדת נפתחת, הגיליון עולה מעליה, כדי שהשדה שכותבים בו יישאר גלוי */}
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1, justifyContent: 'flex-end' }}>
+      <View style={{ flex: 1, justifyContent: 'flex-end' }}>
         <Pressable accessibilityLabel="סגירה" onPress={onClose} style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(2,28,26,.45)' }]} />
-        <View style={st.sheet}>
+        {/* כשהמקלדת נפתחת, הגיליון עולה איתה בתנועה אחת, והשדה שכותבים בו נשאר גלוי מעליה */}
+        <Animated.View style={[st.sheet, { marginBottom: lift, paddingBottom: up ? 14 : 36, maxHeight: Animated.subtract(Dimensions.get('window').height * 0.88, lift) }]}>
           <View style={st.grab} />
           <View style={{ flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }}>
             <T w="x" style={{ fontSize: 22 }}>{title}</T>
@@ -151,8 +168,8 @@ export function Sheet({ open, onClose, title, children }: { open: boolean; onClo
             </Press>
           </View>
           {children}
-        </View>
-      </KeyboardAvoidingView>
+        </Animated.View>
+      </View>
     </Modal>
   );
 }
