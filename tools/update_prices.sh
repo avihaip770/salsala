@@ -16,6 +16,11 @@ cd tools/cache/stores
 FILES=(victory.pkl(N) mahsanei-hashuk.pkl(N) h-cohen.pkl(N) carrefour.pkl(N) hazi-hinam.pkl(N) netiv-hahesed.pkl(N))
 COPYFILE_DISABLE=1 tar -czf ../mac-stores.tar.gz $FILES
 cd ../../..
-/opt/homebrew/bin/gh release upload mac-stores tools/cache/mac-stores.tar.gz --clobber >> "$LOG" 2>&1 && echo "הועלה ל-GitHub" >> "$LOG"
+for i in 1 2 3 4; do
+  if /opt/homebrew/bin/gh release upload mac-stores tools/cache/mac-stores.tar.gz --clobber >> "$LOG" 2>&1; then
+    echo "הועלה ל-GitHub" >> "$LOG"; break
+  fi
+  echo "ההעלאה נכשלה (ניסיון $i), מנסים שוב בעוד דקה" >> "$LOG"; sleep 60
+done
 rm -f tools/.prices.lock
 find tools/logs -name 'prices-*.log' -mtime +7 -delete
