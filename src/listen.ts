@@ -2,9 +2,19 @@
 // "חכם, אבל לא מציק": מתחיל להקשיב כשנכנסים, מציג מה שהוא שומע, ונעצר לבד אחרי שקט קצר.
 // בלי הרשאה או בלי תמיכה: לא מתעקש ולא שואל שוב ושוב, פשוט חוזרים לכתיבה / להכתבה של המקלדת.
 import { useEffect, useRef, useState } from 'react';
-import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from 'expo-speech-recognition';
+import { Platform } from 'react-native';
+import { requireOptionalNativeModule } from 'expo-modules-core';
+
+// ב-Expo Go אין את רכיב זיהוי הדיבור (הוא נכנס רק לאפליקציה שנבנית לחנות). בלי הבדיקה הזאת האפליקציה קורסת בפתיחה.
+// כשאין אותו: המיקרופון פשוט לא מוצג, וכותבים במקום.
+const hasNative = Platform.OS === 'web' || !!requireOptionalNativeModule('ExpoSpeechRecognition');
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const SR: typeof import('expo-speech-recognition') | null = hasNative ? require('expo-speech-recognition') : null;
+const ExpoSpeechRecognitionModule = SR?.ExpoSpeechRecognitionModule as NonNullable<typeof SR>['ExpoSpeechRecognitionModule'];
+const useSpeechRecognitionEvent: NonNullable<typeof SR>['useSpeechRecognitionEvent'] = SR?.useSpeechRecognitionEvent ?? ((() => {}) as any);
 
 function available(): boolean {
+  if (!SR) return false;
   try { return ExpoSpeechRecognitionModule.isRecognitionAvailable(); } catch { return false; }
 }
 

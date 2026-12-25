@@ -113,7 +113,7 @@ const SYN: Record<string, string[]> = {
 // מוצר "מיוחד" עדיף רק אם ביקשו אותו: מי שכתב "חלב" לא מתכוון לחלב בלי לקטוז
 // ירק או פרי מעובד: מי שכתב "שום" מתכוון לשום טרי, לא לשום כתוש בצנצנת
 const PROCESSED = /כתוש|טחון|גבישי|כבוש|קפוא|קונפי|מיובש|ממרח|רסק|מרק|תבלין|אבקה|חטיף|צ.יפס|מטוגן|קלוי|חומץ|שימור|קופסה|מגשית|מחית|פירה|סלט|רוטב|מיץ|ריבה|מוחמץ|ממולא|בבקבוק|בצנצנת/;
-const SPECIAL = /נטול|עזים|כבשים|לקטוז|סויה|שקדים|שיבולת|אורגני|ללא גלוטן|דיאט|זירו|לייט|טבעוני|צמחוני|קפוא|מיני|מארז|בטעם|להקצפה|לקפה|וניל|תות|בננה|שוקו|מוקה|פרו|חלבון|ילדים|תינוק/;
+const SPECIAL = /צומח|צמחי|נטול|עזים|כבשים|לקטוז|סויה|שקדים|שיבולת|אורגני|ללא גלוטן|דיאט|זירו|לייט|טבעוני|צמחוני|קפוא|מיני|מארז|בטעם|להקצפה|לקפה|וניל|תות|בננה|שוקו|מוקה|פרו|חלבון|ילדים|תינוק/;
 
 // כל המוצרים שמתאימים לשם שהמשתמש כתב, מהמתאים ביותר: כל המילים מופיעות בשם (בתחילת מילה),
 // עדיפות למוצר שנמכר בהרבה רשתות, לשם קצר וכללי, ולפרטים שהמשתמש ציין (גודל, אחוז, כמות)
@@ -176,6 +176,31 @@ export function sizeOf(name: string): { q: number; u: 'g' | 'ml' } | undefined {
   return { q: n * 1000, u: 'ml' }; // ליטר
 }
 
+// המילים שמגדירות מה המוצר: בלי גודל, בלי אריזה ובלי שם החברה. "קטשופ היינץ 700 גרם" = [קטשופ]
+const FILLER = new Set(['בקבוק', 'בבקבוק', 'קרטון', 'בקרטון', 'שקית', 'בשקית', 'פחית', 'בפחית', 'מארז', 'צנצנת', 'בצנצנת', 'קופסה', 'קופסא', 'אריזה', 'ארוז', 'טרי', 'טריה', 'קלאסי', 'קלאסית', 'מקורי', 'מקורית', 'משפחתי', 'משפחתית', 'חדש', 'חדשה', 'גדול', 'גדולה', 'קטן', 'קטנה', 'ליטר', 'גרם', 'גר', 'קג', 'מל', 'יח', 'יחידות', 'של', 'עם', 'ב', 'ל', 'ו', 'ה', 'x', 'מבצע', 'ישראלי', 'ישראלית', 'כשר', 'כשרה', 'מהדרין']);
+// "דובדבן200ג" = "דובדבן 200 ג": מפרידים מספרים מאותיות
+const split = (t: string) => t.replace(/(\d)([א-תa-z])/g, '$1 $2').replace(/([א-תa-z])(\d)/g, '$1 $2').replace(/\s+/g, ' ');
+function coreWords(p: Prod, extraMaker?: string): string[] {
+  const mk = norm((p.maker ?? '') + ' ' + (extraMaker ?? '')).trim().split(' ').filter((w) => w.length > 1);
+  return split(p.norm).trim().split(' ').filter((w) => w.length > 1 && !/\d/.test(w) && !FILLER.has(w) && !mk.some((m) => w.includes(m) || m.includes(w)));
+}
+// האם המוצר הזה הוא "אותו דבר" כמו המוצר המוביל, רק של חברה אחרת: כל המילים המהותיות שלו מופיעות (במוצר ארוך: חסרה לכל היותר רבע)
+function sameKind(top: Prod, c: Prod): boolean {
+  if (c === top) return true;
+  const have = split(c.norm);
+  const topN = split(top.norm);
+  // המילה הראשונה של המוצר צריכה להופיע במוצר המקורי: "עוגיות חמאה" הן לא חמאה, "סלט שום" הוא לא שום כתוש
+  const first = have.trim().split(' ')[0];
+  if (!first || !topN.includes(' ' + first + ' ')) return false;
+  // "נאגטס מן הצומח" הוא לא נאגטס עוף, "חלב סויה" הוא לא חלב
+  const sp = have.match(SPECIAL);
+  if (sp && !topN.includes(sp[0])) return false;
+  const need = coreWords(top, c.maker);
+  if (!need.length) return true;
+  const missing = need.filter((w) => !have.includes(' ' + w) && !have.includes(' ה' + w) && !have.includes(' ו' + w)).length;
+  return missing <= Math.floor(need.length / 4);
+}
+
 // האפשרויות לבחירה כשמוסיפים מוצר: מוצרים שונים (חברות וגדלים) שמתאימים לשם, מהנפוץ
 const optCache = new Map<string, Prod[]>();
 export function productOptions(name: string, detail = '', produce = false, max = 12): Prod[] {
@@ -222,7 +247,8 @@ export function catalogPrice(name: string, detail: string, chain: string, produc
   const list = findProducts(name, detail, produce);
   if (!list.length) return undefined;
   const top = list[0];
-  let p = list.find((x) => x.by.has(chain));
+  // רשת שלא מוכרת את המוצר המוביל: המוצר הקרוב ביותר שהיא מוכרת, רק אם הוא מאותו סוג (אחרת: אין מחיר, ולא מחיר של משהו אחר)
+  let p = list.find((x) => x.by.has(chain) && sameKind(top, x));
   if (!p) return undefined;
   const ts = !produce && !top.weighted ? sizeOf(top.name) : undefined;
   if (ts) {
@@ -236,6 +262,7 @@ export function catalogPrice(name: string, detail: string, chain: string, produc
       const s = sizeOf(c.name);
       if (!v || !s || s.u !== ts.u || s.q < ts.q * 0.6 || s.q > ts.q * 1.67) continue;
       if (pct && !c.norm.includes(pct)) continue;
+      if (!sameKind(top, c)) continue; // רוטב פטריות הוא לא רוטב צלי, גם אם הוא באותו גודל
       const per = storeAdjust(chain, c.key, v.price, v.deal).price / s.q;
       if (!best || per < best.per) best = { p: c, per };
     }
